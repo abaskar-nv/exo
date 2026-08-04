@@ -73,6 +73,30 @@ pub async fn open(
     runtime.start().await?;
     let mut discovery =
         Discovery::new(z.zid(), namespace, listen_port, discovery_service_port).await?;
+    // Discovery relies on multicast- which some switches drop so connect to any peers listed in EXO_STATIC_PEERS too.
+    if let Ok(peers) = std::env::var("EXO_STATIC_PEERS") {
+        for ip in peers.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+            let rt = runtime.clone();
+            tokio::task::spawn(async move {
+                loop {
+                    match fetch_peer_zid(&ip).await {
+                        Ok(zid) => match Locator::new("tcp", format!("{ip}:52414"), "") {
+                            Ok(locator) => {
+                                log::info!("static-peer connecting to {ip} (zid {zid:?})");
+                                rt.connect_peer(&zid.into(), &[locator]).await;
+                                tokio::time::sleep(std::time::Duration::from_secs(10)).await;
+                            }
+                            Err(e) => { log::warn!("static-peer bad locator {ip}: {e}"); break; }
+                        },
+                        Err(e) => {
+                            log::debug!("static-peer {ip}: {e}; retrying");
+                            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                        }
+                    }
+                }
+            });
+        }
+    }
     let _jh = Arc::new(AbortOnDrop(tokio::task::spawn(async move {
         loop {
             let Ok(discovered) = discovery.next().await.inspect_err(|e| {
@@ -100,6 +124,26 @@ pub async fn open(
         }
     })));
     Ok(Session { z, _jh })
+}
+
+
+async fn fetch_peer_zid(ip: &str) -> std::io::Result<ZenohId> {
+    use std::str::FromStr;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut stream = tokio::net::TcpStream::connect(format!("{ip}:52415")).await?;
+    stream
+        .write_all(b"GET /node_id HTTP/1.0\r\nHost: exo\r\nConnection: close\r\n\r\n")
+        .await?;
+    let mut buf = Vec::new();
+    stream.read_to_end(&mut buf).await?;
+    let text = String::from_utf8_lossy(&buf);
+    let body = text.rsplit("\r\n\r\n").next().unwrap_or("");
+    let hex: String = body.chars().filter(|c| c.is_ascii_hexdigit()).collect();
+    if hex.is_empty() {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "empty zid"));
+    }
+    ZenohId::from_str(&hex)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, format!("bad zid {hex}: {e}")))
 }
 
 struct AbortOnDrop(JoinHandle<()>);
