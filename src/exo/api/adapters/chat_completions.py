@@ -9,6 +9,7 @@ from typing import Any
 from exo.api.collected_response import GenerationFailedError, request_error
 from exo.api.types import (
     ChatCompletionChoice,
+    ChatCompletionChunk,
     ChatCompletionMessage,
     ChatCompletionMessageImageUrl,
     ChatCompletionMessageText,
@@ -180,10 +181,8 @@ async def chat_request_to_text_generation(
     )
 
 
-def chunk_to_response(
-    chunk: TokenChunk, command_id: CommandId
-) -> ChatCompletionResponse:
-    """Convert a TokenChunk to a streaming ChatCompletionResponse."""
+def chunk_to_response(chunk: TokenChunk, command_id: CommandId) -> ChatCompletionChunk:
+    """Convert a TokenChunk to one event of a streamed chat completion."""
     # Build logprobs if available
     logprobs: Logprobs | None = None
     if chunk.logprob is not None:
@@ -202,7 +201,7 @@ def chunk_to_response(
     else:
         delta = ChatCompletionMessage(role="assistant", content=chunk.text)
 
-    return ChatCompletionResponse(
+    return ChatCompletionChunk(
         id=command_id,
         created=int(time.time()),
         model=chunk.model,
@@ -257,7 +256,7 @@ async def generate_chat_stream(
                     )
                     for i, tool in enumerate(chunk.tool_calls)
                 ]
-                tool_response = ChatCompletionResponse(
+                tool_response = ChatCompletionChunk(
                     id=command_id,
                     created=int(time.time()),
                     model=chunk.model,
