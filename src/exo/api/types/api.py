@@ -158,7 +158,23 @@ class ChatCompletionResponse(BaseModel):
     object: Literal["chat.completion"] = "chat.completion"
     created: int
     model: str
-    choices: list[ChatCompletionChoice | StreamingChoiceResponse]
+    choices: list[ChatCompletionChoice]
+    usage: Usage | None = None
+    service_tier: str | None = None
+
+
+class ChatCompletionChunk(BaseModel):
+    """One event of a streamed chat completion.
+
+    OpenAI names it `chat.completion.chunk`; clients that read the name look for `delta` only
+    under it, and for `message` under `chat.completion`.
+    """
+
+    id: str
+    object: Literal["chat.completion.chunk"] = "chat.completion.chunk"
+    created: int
+    model: str
+    choices: list[StreamingChoiceResponse]
     usage: Usage | None = None
     service_tier: str | None = None
 

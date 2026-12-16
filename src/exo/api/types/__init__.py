@@ -10,6 +10,7 @@ from .api import CancelCommandResponse as CancelCommandResponse
 from .api import CancelDownloadParams as CancelDownloadParams
 from .api import CancelDownloadResponse as CancelDownloadResponse
 from .api import ChatCompletionChoice as ChatCompletionChoice
+from .api import ChatCompletionChunk as ChatCompletionChunk
 from .api import ChatCompletionContentPart as ChatCompletionContentPart
 from .api import ChatCompletionMessage as ChatCompletionMessage
 from .api import ChatCompletionMessageImageUrl as ChatCompletionMessageImageUrl

@@ -31,6 +31,7 @@ from exo.api.adapters.chat_completions import (
 )
 from exo.api.types import (
     ChatCompletionChoice,
+    ChatCompletionChunk,
     ChatCompletionRequest,
     ChatCompletionResponse,
     StreamingChoiceResponse,
@@ -672,7 +673,6 @@ async def _non_streaming(chunks: list[GenerationChunk]) -> ChatCompletionChoice:
         [part async for part in collect_chat_response(CommandId("c"), _stream(chunks))]
     )
     [choice] = ChatCompletionResponse.model_validate_json(body).choices
-    assert isinstance(choice, ChatCompletionChoice)
     return choice
 
 
@@ -684,12 +684,10 @@ async def _streaming(chunks: list[GenerationChunk]) -> list[StreamingChoiceRespo
     choices: list[StreamingChoiceResponse] = []
     for event in events[:-1]:
         if event.startswith("data: "):
-            response = ChatCompletionResponse.model_validate_json(
+            response = ChatCompletionChunk.model_validate_json(
                 event.removeprefix("data: ")
             )
-            for choice in response.choices:
-                assert isinstance(choice, StreamingChoiceResponse)
-                choices.append(choice)
+            choices.extend(response.choices)
     return choices
 
 

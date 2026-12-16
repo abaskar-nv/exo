@@ -31,7 +31,6 @@ from exo_tools.cluster import (
 from exo_tools.harness import Comm, Sharding
 
 from exo.api.types.api import (
-    ChatCompletionChoice,
     ChatCompletionRequest,
     ChatCompletionResponse,
 )
@@ -41,12 +40,7 @@ DEFAULT_MODEL = "mlx-community/Llama-3.2-1B-Instruct-4bit"
 
 def _extract_content(resp: ChatCompletionResponse) -> str:
     """Extract plain-text content from a non-streaming chat completion."""
-    choice = resp.choices[0]
-    if not isinstance(choice, ChatCompletionChoice):
-        raise RuntimeError(
-            f"Expected non-streaming choice, got {type(choice).__name__}"
-        )
-    content = choice.message.content
+    content = resp.choices[0].message.content
     if not isinstance(content, str):
         raise RuntimeError(f"Expected string content, got {type(content).__name__}")
     return content

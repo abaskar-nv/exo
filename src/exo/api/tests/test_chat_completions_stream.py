@@ -193,3 +193,68 @@ class TestNonStreamingResponseShape:
         assert "function_call" not in message
         assert "name" not in message
         assert "tool_call_id" not in message
+
+
+class TestObjectNames:
+    """OpenAI names a streamed event `chat.completion.chunk` and a whole response `chat.completion`.
+
+    Clients that read the name (AIPerf, for one) take `delta` only from the first and `message`
+    only from the second, so a streamed event under the wrong name reads as an empty response.
+    """
+
+    async def test_streamed_token_and_tool_call_events_are_chunks(self):
+        token_chunks: list[
+            PrefillProgressChunk | ErrorChunk | ToolCallChunk | TokenChunk
+        ] = [
+            TokenChunk(model=_TEST_MODEL, token_id=1, text="Hello", usage=None),
+            TokenChunk(
+                model=_TEST_MODEL,
+                token_id=2,
+                text=" world",
+                usage=_make_usage(),
+                finish_reason="stop",
+            ),
+        ]
+        tool_call_chunks: list[
+            PrefillProgressChunk | ErrorChunk | ToolCallChunk | TokenChunk
+        ] = [
+            ToolCallChunk(
+                model=_TEST_MODEL,
+                tool_calls=[
+                    ToolCallItem(id="call_1", name="get_weather", arguments="{}"),
+                ],
+                usage=_make_usage(),
+            ),
+        ]
+        for chunks in (token_chunks, tool_call_chunks):
+            lines = [
+                event
+                async for event in generate_chat_stream(
+                    CommandId("test-cmd-object"), _stream(chunks)
+                )
+            ]
+            events = _parse_data_events(lines)
+            assert events
+            for event in events:
+                assert event["object"] == "chat.completion.chunk"
+                assert "delta" in event["choices"][0]
+
+    async def test_collected_response_is_a_chat_completion(self):
+        chunks: list[PrefillProgressChunk | ErrorChunk | ToolCallChunk | TokenChunk] = [
+            TokenChunk(
+                model=_TEST_MODEL,
+                token_id=1,
+                text="Hello",
+                usage=_make_usage(),
+                finish_reason="stop",
+            ),
+        ]
+        parts = [
+            part
+            async for part in collect_chat_response(
+                CommandId("test-cmd-object-whole"), _stream(chunks)
+            )
+        ]
+        payload = json.loads(parts[0])
+        assert payload["object"] == "chat.completion"
+        assert "message" in payload["choices"][0]

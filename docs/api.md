@@ -287,7 +287,7 @@ OpenAI-compatible chat completion response.
 When `stream=true`, returns Server-Sent Events (SSE) with format:
 
 ```
-data: {"id":"...","object":"chat.completion","created":...,"model":"...","choices":[...]}
+data: {"id":"...","object":"chat.completion.chunk","created":...,"model":"...","choices":[...]}
 
 data: [DONE]
 ```
